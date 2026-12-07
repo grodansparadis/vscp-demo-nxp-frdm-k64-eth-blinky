@@ -6,7 +6,7 @@
   Green LED (RGB)    PTE26  Network: blinks without an address, on with one (active low)
   Blue LED (RGB)     PTB21  Not used
   SW2 button         PTC6   The Blinky button (pressed = low)
-  SW3 button         PTA4   Not used
+  SW3 button         PTA4   Also the Blinky button (the NMI pin, remuxed to GPIO)
   OpenSDA (UART0)    PTB16 RX, PTB17 TX, 115200 8N1, log output
   Ethernet           KSZ8081RNB PHY, RMII, 50 MHz from the PHY on EXTAL0
 
@@ -42,7 +42,7 @@ void
 board_led_stat2(bool on); // The network LED (green)
 
 /*!
-  @return true when the SW2 button is pressed
+  @return true when the SW2 or SW3 button is pressed
 */
 bool
 board_button(void);

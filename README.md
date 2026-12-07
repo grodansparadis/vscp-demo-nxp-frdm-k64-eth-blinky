@@ -9,6 +9,9 @@ and a decision matrix, as described in the
 and the [Blinky MDF](https://eurosource.se/blinky0.json). The registers are
 saved in the last 4 KB sector of the program flash.
 
+The project documentation is available in the
+[Docsify documentation](docs/README.md).
+
 The transports are selected in [main/vscp-projdefs.h](main/vscp-projdefs.h) and run at the same time:
 
 | Transport | Setting | Default | VSCP |
@@ -30,7 +33,7 @@ from the node are sent over all of them.
 | Ethernet | KSZ8081RNB PHY, RMII | The 50 MHz reference clock comes from the PHY on EXTAL0 |
 | LED | Red (RGB LED), PTB22 | The Blinky LED |
 | LED | Green (RGB LED), PTE26 | Network: blinks without an IP address, on with one |
-| Button | SW2, PTC6 | The Blinky button (pressed = low) |
+| Button | SW2, PTC6 and SW3, PTA4 | The Blinky button (pressed = low). PTA4 is the NMI pin out of reset; it is remuxed to GPIO at start |
 | Registers | Program flash | Saved in the last 4 KB sector (0x000FF000) |
 | Log | OpenSDA serial port (UART0, PTB16/PTB17) | 115200 8N1 |
 | Debug | OpenSDA (DAPLink): mass storage, CMSIS-DAP and serial over one USB cable | |
@@ -134,8 +137,8 @@ be read and written, and the decision matrix can be set up to let the LED
 follow TURN-ON/TURN-OFF events, for example from the button of another
 Blinky node.
 
-- Press SW2: the node sends a TURN-ON event (CLASS1.CONTROL) when pressed
-  and a TURN-OFF when released.
+- Press SW2 or SW3: the node sends a TURN-ON event (CLASS1.CONTROL) when
+  pressed and a TURN-OFF when released.
 - Registers 0-12 are the Blinky registers (zone, subzone, status, control,
   blink interval, the millisecond counter and the button event settings);
   0x60-0x7F is the decision matrix (4 rows of 8 bytes), as in the

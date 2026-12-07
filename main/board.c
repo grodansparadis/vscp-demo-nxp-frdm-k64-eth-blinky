@@ -36,6 +36,9 @@
 #define BUTTON_SW2_GPIO GPIOC // The Blinky button
 #define BUTTON_SW2_PORT PORTC
 #define BUTTON_SW2_PIN  6u
+#define BUTTON_SW3_GPIO GPIOA // Also the Blinky button (the NMI pin, remuxed)
+#define BUTTON_SW3_PORT PORTA
+#define BUTTON_SW3_PIN  4u
 
 static volatile uint32_t s_ms;
 
@@ -141,6 +144,15 @@ board_init(void)
   PORT_SetPinMux(BUTTON_SW2_PORT, BUTTON_SW2_PIN, kPORT_MuxAsGpio);
   BUTTON_SW2_PORT->PCR[BUTTON_SW2_PIN] |= PORT_PCR_PE_MASK | PORT_PCR_PS_MASK;
   GPIO_PinInit(BUTTON_SW2_GPIO, BUTTON_SW2_PIN, &input);
+
+  /*
+    SW3 (pressed = low, internal pull up). PTA4 is the NMI pin out of reset:
+    without this, pressing SW3 gives a non-maskable interrupt and the
+    default handler hangs the firmware.
+  */
+  PORT_SetPinMux(BUTTON_SW3_PORT, BUTTON_SW3_PIN, kPORT_MuxAsGpio);
+  BUTTON_SW3_PORT->PCR[BUTTON_SW3_PIN] |= PORT_PCR_PE_MASK | PORT_PCR_PS_MASK;
+  GPIO_PinInit(BUTTON_SW3_GPIO, BUTTON_SW3_PIN, &input);
 }
 
 static void
@@ -164,7 +176,10 @@ board_led_stat2(bool on)
 bool
 board_button(void)
 {
-  return (0u != GPIO_PinRead(BUTTON_SW2_GPIO, BUTTON_SW2_PIN)) == BLINKY_BUTTON_PRESSED_HIGH;
+  // SW2 or SW3, both are the Blinky button (pressed = low)
+  bool sw2 = (0u != GPIO_PinRead(BUTTON_SW2_GPIO, BUTTON_SW2_PIN)) == BLINKY_BUTTON_PRESSED_HIGH;
+  bool sw3 = (0u != GPIO_PinRead(BUTTON_SW3_GPIO, BUTTON_SW3_PIN)) == BLINKY_BUTTON_PRESSED_HIGH;
+  return sw2 || sw3;
 }
 
 void
@@ -183,6 +198,12 @@ board_restart(void)
 // ****************************************************************************
 //                        Exception handlers
 // ****************************************************************************
+
+// A press of SW3 before PTA4 is muxed away from NMI at start ends up here
+void
+NMI_Handler(void)
+{
+}
 
 void
 HardFault_Handler(void)
