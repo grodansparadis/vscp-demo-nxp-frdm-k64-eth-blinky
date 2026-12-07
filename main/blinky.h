@@ -90,8 +90,9 @@
 
 /*!
   Set up the VSCP node: load the saved registers, set up the LED, button and
-  millisecond counter and start the Level II firmware. Everything runs in the
-  main loop; call vscp_core_work() often.
+  millisecond counter and start the Level II firmware and, if enabled, the
+  Level I CAN firmware. Everything runs in the main loop; call
+  vscp_core_work() often.
 
   @param guid GUID of the node
 */
@@ -152,7 +153,7 @@ uint64_t
 vscp_core_timestamp_ns(void);
 
 // ---------------------------------------------------------------------------
-//                       Saved registers (24LC256 EEPROM)
+//                       Saved registers (program flash)
 // ---------------------------------------------------------------------------
 
 /*!
@@ -164,7 +165,7 @@ bool
 storage_load(void *data, size_t size);
 
 /*!
-  Save data (about 5 ms per 64 byte page).
+  Save data in the last flash sector. Erasing and programming can take time.
 */
 void
 storage_save(const void *data, size_t size);

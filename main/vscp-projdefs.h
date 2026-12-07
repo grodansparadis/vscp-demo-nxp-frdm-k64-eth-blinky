@@ -21,6 +21,7 @@
 //                          Transports (1 = on, 0 = off)
 // ---------------------------------------------------------------------------
 
+// #ifndef lets a build-time definition override each default below.
 #ifndef BLINKY_ENABLE_LINK
 #define BLINKY_ENABLE_LINK 1 // VSCP link protocol (TCP/IP) server
 #endif

@@ -45,7 +45,8 @@
 #define ENET_TXBD_NUM 4
 #define ENET_BUF_SIZE SDK_SIZEALIGN(ENET_FRAME_MAX_FRAMELEN, ENET_BUFF_ALIGNMENT)
 
-// The ENET DMA cannot reach SRAM_L: descriptors and buffers go in SRAM_U
+// DMA moves Ethernet frames without the CPU copying each byte. The ENET DMA
+// cannot reach SRAM_L, so its descriptors and frame buffers must be in SRAM_U.
 #define SRAM_U(var) var __attribute__((section(".sram_u"), aligned(ENET_BUFF_ALIGNMENT)))
 SRAM_U(static enet_rx_bd_struct_t s_rx_bd[ENET_RXBD_NUM]);
 SRAM_U(static enet_tx_bd_struct_t s_tx_bd[ENET_TXBD_NUM]);
@@ -65,6 +66,7 @@ static uint32_t s_link_time;
 static status_t
 mdio_write(uint8_t phyAddr, uint8_t regAddr, uint16_t data)
 {
+  // MDIO is the management interface used to configure and query the PHY.
   return ENET_MDIOWrite(ENET, phyAddr, regAddr, data);
 }
 
@@ -172,6 +174,7 @@ low_level_output(struct netif *netif, struct pbuf *p)
     return ERR_BUF;
   }
 
+  // lwIP packets can be chains of pbufs; ENET needs one contiguous frame.
   if (NULL == p->next) {
     data = p->payload;
   }
@@ -207,6 +210,8 @@ low_level_input(struct netif *netif)
     return NULL;
   }
 
+  // A pbuf is lwIP's packet buffer. On failure, consume the hardware frame
+  // anyway so the receive descriptor can be reused.
   struct pbuf *p = pbuf_alloc(PBUF_RAW, (u16_t) len, PBUF_POOL);
   if (NULL == p) {
     ENET_ReadFrame(ENET, &s_enet, NULL, 0, 0, NULL); // No pbuf free: drop it
@@ -229,6 +234,7 @@ ethernetif_input(struct netif *netif)
   struct pbuf *p;
   // All received frames
   while ((LINK_UP == s_link) && (NULL != (p = low_level_input(netif)))) {
+    // On success lwIP owns the pbuf; on error this driver must free it.
     if (ERR_OK != netif->input(p, netif)) {
       pbuf_free(p);
     }
@@ -262,8 +268,8 @@ ethernetif_set_mac(const uint8_t *mac)
 }
 
 /*
-  Follow the Ethernet link: when it comes up the negotiated speed and duplex
-  are set in the MAC.
+  Follow the Ethernet link without blocking the main loop. The PHY negotiates
+  speed and duplex with its peer; the MAC must then use those same settings.
 */
 void
 ethernetif_link_work(struct netif *netif)

@@ -60,6 +60,8 @@ main(void)
   network_init(mac);
   vscp_core_init(guid);
 
+  // There is no operating system: each work function must return promptly so
+  // the others can run. IP services wait for an address; CAN does not.
   bool started = false;
   for (;;) {
     if (network_work() && !started) {

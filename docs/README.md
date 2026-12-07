@@ -1,4 +1,6 @@
-# Documentation
+# VSCP Blinky for NXP FRDM-K64F
+
+![VSCP logo](./images/logo_100.png)
 
 Last updated: 2026-12-07
 

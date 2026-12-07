@@ -1,11 +1,10 @@
 /*
   blinky.c - VSCP Blinky demo for the NXP FRDM-K64F: the node
 
-  The Level II firmware (vscp-firmware) runs from the main loop
-  (vscp_core_work). It handles the VSCP protocol (register read/write, ...),
-  runs the decision matrix and does the Blinky work: LED, button and
-  millisecond counter. Events from the transports come in through a queue
-  (vscp_core_post) and events from the node are given to every transport.
+  The VSCP firmware runs from the main loop (vscp_core_work): Level II for
+  Ethernet and, when enabled, Level I for CAN. It handles register access
+  and the decision matrix; this file also controls the LED, button and counter.
+  Ethernet events arrive through vscp_core_post; CAN events are polled directly.
 
   This file is part of the VSCP (https://www.vscp.org)
 
@@ -56,7 +55,9 @@ typedef struct {
 
 static blinky_regs_t s_regs;
 
-static vscp_fifo_t s_queue; // Events from the transports
+// The contexts share the application registers and decision matrix, but keep
+// their own protocol state for the two different VSCP levels.
+static vscp_fifo_t s_queue; // Events from the IP transports
 static vscp_frmw2_firmware_context_t s_fw;
 static vscp_frmw2_firmware_context_t s_can_fw;
 static bool s_can_fw_ready;
@@ -82,6 +83,7 @@ static volatile int s_counter_wrapped;
 uint64_t
 vscp_core_timestamp_ns(void)
 {
+  // Before SNTP sets the offset, timestamps represent uptime, not wall time.
   uint64_t uptime_ns = (uint64_t) millis() * 1000000ull;
   return s_time_offset_ns ? (uint64_t) (uptime_ns + s_time_offset_ns) : uptime_ns;
 }
@@ -205,6 +207,7 @@ send_event(uint16_t vscp_class, uint16_t vscp_type, const uint8_t *pdata, uint8_
   ev.vscp_class = vscp_class;
   ev.vscp_type  = vscp_type;
   memcpy(ev.pdata, pdata, size);
+  // Transports make their own copies, so this temporary payload can be freed.
   int rv = s_fw.ops->send_event(&s_fw, &ev);
   free(ev.pdata);
   return rv;
@@ -279,7 +282,8 @@ button_changed(int pressed)
 static void
 blinky_work(void)
 {
-  // * * * Button (polled every BUTTON_POLL_MS and debounced) * * *
+  // Require repeated matching samples before reporting a change: mechanical
+  // switches can briefly bounce between on and off when pressed or released.
   static int stable = 0, last = 0, count = 0;
   static uint32_t last_poll = 0;
   if ((millis() - last_poll) >= BUTTON_POLL_MS) {
@@ -297,7 +301,7 @@ blinky_work(void)
 
   counter_work();
 
-  // * * * Blink * * *
+  // Unsigned elapsed-time subtraction also works across millis() wraparound.
   if (s_blinking && (s_regs.control & BLINKY_CTRL_ENABLE_LED) && s_regs.blink_interval &&
       ((millis() - s_last_blink) >= s_regs.blink_interval)) {
     s_last_blink = millis();
@@ -334,9 +338,11 @@ counter_work(void)
 }
 
 // ****************************************************************************
-//                         Level II firmware callbacks
+//                         VSCP firmware callbacks
 // ****************************************************************************
 
+// The firmware library calls these functions to use this board's application
+// services. s_fw_ops below collects the callbacks for both VSCP contexts.
 static uint32_t
 cb_get_milliseconds(vscp_frmw2_firmware_context_t *pctx)
 {
@@ -360,6 +366,7 @@ cb_send_event(vscp_frmw2_firmware_context_t *pctx, vscp_event_t *pev)
   vscp_event_t network_event;
   const vscp_event_t *event_for_network = pev;
   if (VSCP_LEVEL1 == pctx->level) {
+    // Level I uses a nickname on CAN; IP transports identify this node by GUID.
     network_event = *pev;
     memcpy(network_event.GUID, s_fw.guid, sizeof(network_event.GUID));
     event_for_network = &network_event;
@@ -368,6 +375,8 @@ cb_send_event(vscp_frmw2_firmware_context_t *pctx, vscp_event_t *pev)
   udp_transport_send_event(event_for_network);
   mqtt_transport_send_event(event_for_network);
 
+  // Only Level I-sized events fit a CAN4VSCP frame. Wait for the CAN node
+  // to become active before sending events produced by the Level II context.
   if (s_can_fw_ready && ((VSCP_LEVEL1 == pctx->level) || (FRMW2_STATE_ACTIVE == s_can_fw.state))) {
     uint8_t nickname = (uint8_t) ((VSCP_LEVEL1 == pctx->level) ? pctx->nickname : s_can_fw.nickname);
     if ((pev->vscp_class < 512u) && (pev->sizeData <= 8u)) {
@@ -383,6 +392,7 @@ cb_send_event(vscp_frmw2_firmware_context_t *pctx, vscp_event_t *pev)
 static int
 cb_dm_action(vscp_frmw2_firmware_context_t *pctx, const vscp_event_t *pev, uint8_t action, const uint8_t *pparam)
 {
+  // A decision-matrix row maps a matching event to one of these actions.
   const uint8_t param = (NULL != pparam) ? pparam[0] : 0;
 
   printf("Decision matrix action %d (parameter %d)\n", action, param);
@@ -473,6 +483,7 @@ cb_read_reg(vscp_frmw2_firmware_context_t *pctx, uint16_t page, uint32_t reg, ui
     return VSCP_ERROR_PARAMETER;
   }
 
+  // Registers are one byte wide; multi-byte values are exposed MSB first.
   uint32_t counter = s_counter;
   switch (reg) {
     case BLINKY_REG_ZONE:
@@ -560,6 +571,7 @@ cb_write_reg(vscp_frmw2_firmware_context_t *pctx, uint16_t page, uint32_t reg, u
       }
     } break;
     case BLINKY_REG_BLINK_INTERVAL_MSB:
+      // Preserve the other byte when a client writes just one register.
       s_regs.blink_interval = (s_regs.blink_interval & 0x00ff) | ((uint16_t) val << 8);
       s_blinking            = (0 != s_regs.blink_interval); // Zero stops blinking
       break;
@@ -664,6 +676,7 @@ static const vscp_frmw2_ops_t s_fw_ops = {
 void
 vscp_core_work(void)
 {
+  // IP events are heap-allocated and transferred to the core on enqueue.
   vscp_event_t *pev = NULL;
   if (vscp_fifo_read(&s_queue, &pev)) {
     // Protocol events (register read/write, ...) and the decision matrix
@@ -675,6 +688,7 @@ vscp_core_work(void)
   }
 
   if (s_can_fw_ready) {
+    // CAN uses caller-owned storage, valid for this synchronous work call.
     vscp_event_t can_event;
     uint8_t can_data[8];
     if (can_transport_receive(&can_event, can_data)) {
@@ -748,6 +762,8 @@ vscp_core_init(const uint8_t *guid)
   }
 
   if (can_transport_is_ready()) {
+    // Reuse configuration and the shared decision matrix, but give CAN its
+    // own Level I state machine and nickname-discovery state.
     s_can_fw       = s_fw;
     s_can_fw.level = VSCP_LEVEL1;
     s_can_fw.state = FRMW2_STATE_NONE;

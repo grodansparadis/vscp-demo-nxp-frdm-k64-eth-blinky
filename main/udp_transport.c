@@ -49,6 +49,7 @@ static channel_t s_mcast = { .name = "multicast" };
 static void
 receive(void *arg, struct udp_pcb *pcb, struct pbuf *p, const ip_addr_t *addr, u16_t port)
 {
+  // Copy out of lwIP's pbuf before freeing it; the parser needs contiguous data.
   static uint8_t buf[UDP_MAX_FRAME];
   channel_t *ch = (channel_t *) arg;
   u16_t len     = pbuf_copy_partial(p, buf, sizeof(buf), 0);
@@ -74,7 +75,8 @@ receive(void *arg, struct udp_pcb *pcb, struct pbuf *p, const ip_addr_t *addr, u
     return;
   }
 
-  // Our own events (broadcast/multicast that comes back)
+  // Broadcast/multicast can loop back our own events. A successful post
+  // transfers ownership to the core; otherwise this callback deletes it.
   if ((0 == memcmp(pev->GUID, vscp_core_guid(), 16)) || (VSCP_ERROR_SUCCESS != vscp_core_post(pev))) {
     vscp_fwhlp_deleteEvent(&pev);
   }
@@ -109,6 +111,7 @@ udp_transport_send_event(const vscp_event_t *pev)
     return;
   }
   channel_t *channels[] = { &s_udp, &s_mcast };
+  // Send the same serialized event on each enabled channel.
   for (int i = 0; i < 2; i++) {
     if (NULL == channels[i]->pcb) {
       continue;
@@ -135,6 +138,7 @@ udp_transport_start(void)
 #endif
 
 #if BLINKY_ENABLE_MULTICAST
+  // IGMP tells the network that this interface wants the multicast group.
   if (ipaddr_aton(BLINKY_MULTICAST_GROUP, &s_mcast.to)) {
     if (ERR_OK != igmp_joingroup(IP4_ADDR_ANY4, ip_2_ip4(&s_mcast.to))) {
       printf("Multicast: could not join %s\n", BLINKY_MULTICAST_GROUP);

@@ -40,6 +40,7 @@
 #define BUTTON_SW3_PORT PORTA
 #define BUTTON_SW3_PIN  4u
 
+// SysTick updates this in an interrupt while the main loop reads it.
 static volatile uint32_t s_ms;
 
 void
@@ -75,6 +76,7 @@ clock_init(void)
     .oscerConfig = { .enableMode = kOSC_ErClkEnable },
   };
 
+  // Set safe dividers before switching clock sources, then switch to the PLL.
   CLOCK_SetSimSafeDivs();
   CLOCK_InitOsc0(&oscConfig);
   CLOCK_SetXtal0Freq(oscConfig.freq);
@@ -112,6 +114,7 @@ board_log_putc(char c)
   if ('\n' == c) {
     board_log_putc('\r');
   }
+  // Wait until the UART can accept another byte; printf is therefore blocking.
   while (!(UART0->S1 & UART_S1_TDRE_MASK)) {
   }
   UART0->D = (uint8_t) c;

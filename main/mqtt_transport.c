@@ -115,6 +115,8 @@ incoming_publish(void *arg, const char *topic, u32_t tot_len)
 static void
 incoming_data(void *arg, const u8_t *data, u16_t len, u8_t flags)
 {
+  // lwIP may deliver one MQTT message in several chunks. Accumulate until
+  // LAST, and reject the entire message if it exceeds the fixed buffer.
   if (!s_rx_too_long) {
     if (s_rx_len + len > MQTT_JSON_MAX) {
       s_rx_too_long = true;
@@ -146,6 +148,7 @@ subscribed(void *arg, err_t result)
 static void
 connection_cb(mqtt_client_t *client, void *arg, mqtt_connection_status_t status)
 {
+  // Subscribe again after each successful connection, including reconnects.
   if (MQTT_CONNECT_ACCEPTED == status) {
     printf("MQTT: connected to %s:%d\n", BLINKY_MQTT_BROKER, BLINKY_MQTT_PORT);
     mqtt_set_inpub_callback(client, incoming_publish, incoming_data, NULL);
@@ -236,6 +239,7 @@ mqtt_transport_work(void)
 
 #else
 
+// Disabled transports expose the same functions, so callers need no #if.
 void
 mqtt_transport_send_event(const vscp_event_t *pev)
 {

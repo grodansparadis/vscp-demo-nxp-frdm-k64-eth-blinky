@@ -44,6 +44,29 @@ The board-level LED and button functionality is available without an Ethernet
 link. IP transports start after the node obtains an IP address; CAN4VSCP is
 independent of the Ethernet link.
 
+### CAN transceiver connection
+
+The FRDM-K64F has no onboard CAN transceiver. For example, connect a
+3.3 V-powered transceiver with 3.3 V-compatible logic as follows:
+
+```text
+ FRDM-K64F                   CAN transceiver                CAN bus
+ +-------------------+      +----------------+
+ | PTB18  CAN0_TX    |----->| TXD       CANH |----+=================+---- CANH
+ | PTB19  CAN0_RX    |<-----| RXD            |    |                 |
+ | 3.3 V             |------| VCC            |  [120 ohm]        [120 ohm]
+ | GND               |--+---| GND       CANL |----+=================+---- CANL
+ +-------------------+  |   +----------------+
+                        +----------------------------------------------- GND
+```
+
+Connect the transceiver's enable, standby, and other pins as required by its
+datasheet. The two 120-ohm resistors are across CANH and CANL at the two
+physical ends of the bus, not at every node. The diagram shows this node at
+one end; omit its resistor if it is in the middle or if termination is already
+present there. Share ground with the other nodes, and never connect MCU pins
+directly to CANH or CANL.
+
 ## Firmware overview
 
 The firmware runs without an RTOS:
@@ -97,12 +120,10 @@ MQTT broker, port, credentials, and topics can be changed through the
 
 CAN4VSCP uses extended 29-bit CAN identifiers and carries Level I events
 (classes 0-511, up to 8 data bytes). Level II-only events and larger payloads
-are not sent on CAN. The FRDM-K64F has no onboard CAN transceiver: connect a
-3.3 V-compatible external transceiver with CAN0_TX (PTB18) to TXD and RXD to
-CAN0_RX (PTB19). Connect its CANH/CANL to the bus and share ground. Terminate
-the bus at both ends with 120 ohms. The default nickname is `0x10`; configure
-a unique nickname for each node on a shared CAN bus, or set the nickname
-unassigned to use nickname discovery.
+are not sent on CAN. See [CAN transceiver connection](#can-transceiver-connection)
+for wiring. The default nickname is `0x10`; configure a unique nickname for
+each node on a shared CAN bus, or set the nickname unassigned to use nickname
+discovery.
 
 ## Blinky behavior
 

@@ -38,6 +38,7 @@ static bool s_ok;
 static uint16_t
 checksum(const uint8_t *p, size_t size)
 {
+  // This detects corrupted stored data; it is not a cryptographic checksum.
   uint16_t sum = 0x5555;
   for (size_t i = 0; i < size; i++) {
     sum = (uint16_t) ((sum << 1) | (sum >> 15)) ^ p[i];
@@ -76,6 +77,7 @@ storage_save(const void *data, size_t size)
   // Data (padded to whole phrases), the header phrase is written last
   uint8_t buf[256 + PROGRAM_ALIGN];
   storage_header_t header = { STORAGE_MAGIC, (uint16_t) size, checksum(data, size) };
+  // Flash is programmed in eight-byte phrases, so round the payload up.
   uint32_t padded         = (uint32_t) ((size + PROGRAM_ALIGN - 1) & ~(PROGRAM_ALIGN - 1));
 
   if ((size > sizeof(buf) - PROGRAM_ALIGN) || !flash_init()) {
@@ -85,6 +87,7 @@ storage_save(const void *data, size_t size)
   memset(buf, 0xff, sizeof(buf));
   memcpy(buf, data, size);
 
+  // Keep interrupt handlers from executing while the program flash is busy.
   __disable_irq();
   status_t status = FLASH_Erase(&s_flash, STORAGE_ADDR, STORAGE_SECTOR, kFTFx_ApiEraseKey);
   if (kStatus_Success == status) {

@@ -1,5 +1,5 @@
 /*
-  syscalls.c - printf output to the RS232 port (USART2)
+  syscalls.c - newlib's minimal I/O hooks for the OpenSDA UART0 log
 */
 
 #include <errno.h>
@@ -10,6 +10,7 @@ void board_log_putc(char c);
 int
 _write(int fd, const char *buf, int len)
 {
+  // printf eventually calls _write; send its bytes to the board's log UART.
   for (int i = 0; i < len; i++) {
     board_log_putc(buf[i]);
   }

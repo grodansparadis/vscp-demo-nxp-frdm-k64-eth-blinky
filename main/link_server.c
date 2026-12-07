@@ -58,6 +58,7 @@ typedef struct {
   vscp_event_t *pending; // Event that did not fit in the send buffer, sent first
 } client_t;
 
+// Each connected client has its own parser, filter and outgoing event queue.
 static client_t s_clients[BLINKY_LINK_MAX_CLIENTS];
 static struct tcp_pcb *s_listen;
 static int s_next_id = 1;
@@ -74,6 +75,8 @@ cb_write_client(vscp_link_ctx_t *pctx, const char *msg)
   if ((NULL == c->pcb) || (len > tcp_sndbuf(c->pcb))) {
     return VSCP_ERROR_TRM_FULL; // Not room for it now (TCP_SND_BUF in lwipopts.h)
   }
+  // COPY lets the caller reuse msg after tcp_write returns. tcp_output later
+  // asks lwIP to transmit the queued bytes.
   if (ERR_OK != tcp_write(c->pcb, msg, (u16_t) len, TCP_WRITE_FLAG_COPY)) {
     return VSCP_ERROR_WRITE_ERROR;
   }
@@ -353,6 +356,7 @@ cb_restart(vscp_link_ctx_t *pctx)
   return VSCP_ERROR_SUCCESS;
 }
 
+// The link-protocol parser calls this table for board-specific operations.
 static const vscp_link_ops_t s_link_ops = {
   .write_client        = cb_write_client,
   .disconnect          = cb_disconnect,
@@ -432,7 +436,8 @@ client_recv(void *arg, struct tcp_pcb *pcb, struct pbuf *p, err_t err)
     return ERR_OK;
   }
 
-  // Handle every complete line
+  // TCP is a byte stream, not a message stream: a command can be split
+  // across pbufs or several commands can arrive together. Buffer until '\n'.
   for (struct pbuf *q = p; q; q = q->next) {
     const char *data = (const char *) q->payload;
     for (u16_t i = 0; i < q->len; i++) {
@@ -512,6 +517,7 @@ server_accept(void *arg, struct tcp_pcb *pcb, err_t err)
 void
 link_server_send_event(const vscp_event_t *pev)
 {
+  // Copy separately for each matching client: each queue owns its copy.
   for (int i = 0; i < BLINKY_LINK_MAX_CLIENTS; i++) {
     client_t *c = &s_clients[i];
     if ((NULL == c->pcb) || !c->link.bValidated) {

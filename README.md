@@ -9,8 +9,9 @@ and a decision matrix, as described in the
 and the [Blinky MDF](https://eurosource.se/blinky0.json). The registers are
 saved in the last 4 KB sector of the program flash.
 
-The project documentation is available in the
-[Docsify documentation](docs/README.md).
+Read the [Docsify documentation](https://grodansparadis.github.io/vscp-demo-nxp-frdm-k64-eth-blinky/).
+To view it locally, run `python3 -m http.server 8000 --directory docs` and
+open <http://localhost:8000/>.
 
 The transports are selected in [main/vscp-projdefs.h](main/vscp-projdefs.h) and run at the same time:
 

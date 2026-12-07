@@ -28,6 +28,8 @@
 
 static bool s_ready;
 static bool s_overflow_reported;
+// This ring leaves one slot empty to distinguish full from empty. Both
+// enqueue and dequeue run in the main loop, not in an interrupt.
 static flexcan_frame_t s_tx_queue[CAN_TX_QUEUE_LEN];
 static uint8_t s_tx_head;
 static uint8_t s_tx_tail;
@@ -41,11 +43,14 @@ can_transport_init(void)
 
   flexcan_config_t config;
   FLEXCAN_GetDefaultConfig(&config);
+  // The board's external 50 MHz reference supplies the CAN bit-timing clock.
   config.clkSrc               = kFLEXCAN_ClkSrc0;
   config.bitRate              = 125000u;
   config.disableSelfReception = true;
   FLEXCAN_Init(CAN0, &config, CLOCK_GetFreq(kCLOCK_Osc0ErClk));
 
+  // Mailboxes are hardware frame buffers. A zero mask accepts all IDs;
+  // the receive function still checks the frame format and type.
   FLEXCAN_SetRxMbGlobalMask(CAN0, 0u);
 
   flexcan_rx_mb_config_t rx_config = {
@@ -74,6 +79,7 @@ can_transport_is_ready(void)
 static void
 frame_set_data(flexcan_frame_t *frame, const uint8_t *data, uint8_t size)
 {
+  // The SDK exposes payload bytes as individual fields rather than an array.
   if (size > 0u) {
     frame->dataByte0 = data[0];
   }
@@ -142,6 +148,7 @@ can_transport_send_event(const vscp_event_t *pev, uint8_t nickname)
     return VSCP_ERROR_PARAMETER;
   }
 
+  // Advance modulo the array length; catching the tail means the queue is full.
   uint8_t next = (uint8_t) ((s_tx_head + 1u) % CAN_TX_QUEUE_LEN);
   if (next == s_tx_tail) {
     if (!s_overflow_reported) {
@@ -152,6 +159,8 @@ can_transport_send_event(const vscp_event_t *pev, uint8_t nickname)
   }
 
   flexcan_frame_t frame = { 0 };
+  // Extended ID: priority [28:26], hard-coded flag [25], class [24:16],
+  // type [15:8], nickname [7:0]. The payload contains at most eight bytes.
   uint32_t id = (((uint32_t) (pev->head >> 5u) & 0x07u) << 26u) |
                 ((pev->head & VSCP_HEADER_HARD_CODED) ? (1u << 25u) : 0u) |
                 (((uint32_t) pev->vscp_class & 0x01ffu) << 16u) |
@@ -178,6 +187,7 @@ can_transport_receive(vscp_event_t *pev, uint8_t data[8])
 
   flexcan_frame_t frame;
   status_t status = FLEXCAN_ReadRxMb(CAN0, CAN_RX_MB, &frame);
+  // An overflow still supplies a frame, although an earlier frame was lost.
   if ((kStatus_Success != status) && (kStatus_FLEXCAN_RxOverflow != status)) {
     return false;
   }
@@ -186,6 +196,8 @@ can_transport_receive(vscp_event_t *pev, uint8_t data[8])
     return false;
   }
 
+  // Unpack the ID back into an event. data belongs to the caller, so the
+  // event must be processed before that storage goes out of scope.
   memset(pev, 0, sizeof(*pev));
   uint32_t id   = frame.id & 0x1fffffffu;
   pev->head     = (uint8_t) (((id >> 26u) & 0x07u) << 5u);
@@ -208,6 +220,7 @@ can_transport_work(void)
     return;
   }
 
+  // A busy mailbox leaves the frame queued for a later main-loop iteration.
   if (kStatus_Success == FLEXCAN_WriteTxMb(CAN0, CAN_TX_MB, &s_tx_queue[s_tx_tail])) {
     s_tx_tail = (uint8_t) ((s_tx_tail + 1u) % CAN_TX_QUEUE_LEN);
     s_overflow_reported = false;

@@ -44,7 +44,8 @@ sys_now(void)
   return board_millis();
 }
 
-// SNTP (lwipopts.h SNTP_SET_SYSTEM_TIME_US)
+// SNTP supplies wall-clock time; the VSCP core keeps an offset from uptime.
+// lwipopts.h connects this function to lwIP via SNTP_SET_SYSTEM_TIME_US.
 void
 blinky_sntp_set_time(unsigned long sec, unsigned long us)
 {
@@ -77,6 +78,8 @@ status_callback(struct netif *netif)
 static void
 link_callback(struct netif *netif)
 {
+  // Link means the Ethernet cable/PHY is connected; an IP address is a
+  // separate step. DHCP is only needed when no static address was configured.
   if (netif_is_link_up(netif)) {
     netif_set_up(netif); // Also needed for DHCP
     if (!strlen(BLINKY_IP)) {
@@ -109,6 +112,8 @@ network_init(const uint8_t *mac)
   }
 
   ethernetif_set_mac(mac);
+  // A netif is lwIP's representation of a network interface. Ethernet
+  // frames enter through ethernet_input and leave through ethernetif.
   netif_add(&s_netif, &ip, &mask, &gw, NULL, ethernetif_init, ethernet_input);
   netif_set_default(&s_netif);
   netif_set_status_callback(&s_netif, status_callback);
@@ -129,6 +134,8 @@ network_work(void)
   static uint32_t last_led;
   static bool led;
 
+  // NO_SYS lwIP has no worker thread: the main loop drives link state,
+  // received packets, DHCP, TCP retransmissions and other timers.
   ethernetif_link_work(&s_netif);
   ethernetif_input(&s_netif);
   sys_check_timeouts();
