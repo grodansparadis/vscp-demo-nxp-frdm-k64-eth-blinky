@@ -3,8 +3,8 @@
 
   Starts the board (clocks, LEDs, button, log on the OpenSDA serial port),
   Ethernet with lwIP, the VSCP node (blinky.c) and the transports selected
-  in vscp-projdefs.h: VSCP link protocol server (TCP/IP), UDP, multicast
-  and MQTT. Everything runs in the main loop; there is no RTOS.
+  in vscp-projdefs.h: VSCP link protocol server (TCP/IP), UDP, multicast,
+  MQTT and optional CAN4VSCP. Everything runs in the main loop; there is no RTOS.
 
   This file is part of the VSCP (https://www.vscp.org)
 
@@ -20,6 +20,7 @@
 
 #include "blinky.h"
 #include "board.h"
+#include "can_transport.h"
 
 int
 main(void)
@@ -30,11 +31,12 @@ main(void)
          THIS_FIRMWARE_MAJOR_VERSION,
          THIS_FIRMWARE_MINOR_VERSION,
          THIS_FIRMWARE_RELEASE_VERSION);
-  printf("Transports:%s%s%s%s\n",
+  printf("Transports:%s%s%s%s%s\n",
          BLINKY_ENABLE_LINK ? " link" : "",
          BLINKY_ENABLE_UDP ? " udp" : "",
          BLINKY_ENABLE_MULTICAST ? " multicast" : "",
-         BLINKY_ENABLE_MQTT ? " mqtt" : "");
+         BLINKY_ENABLE_MQTT ? " mqtt" : "",
+         BLINKY_ENABLE_CAN ? " can" : "");
 
   /*
     MAC address: a locally administered address is made from the unique id
@@ -54,6 +56,7 @@ main(void)
   guid[15] = 0;
   printf("MAC %02X:%02X:%02X:%02X:%02X:%02X\n", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
 
+  can_transport_init();
   network_init(mac);
   vscp_core_init(guid);
 
@@ -71,6 +74,7 @@ main(void)
       udp_transport_work();
       mqtt_transport_work();
     }
+    can_transport_work();
     vscp_core_work();
   }
 }

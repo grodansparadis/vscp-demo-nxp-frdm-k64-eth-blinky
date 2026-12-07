@@ -7,6 +7,7 @@
   Blue LED (RGB)     PTB21  Not used
   SW2 button         PTC6   The Blinky button (pressed = low)
   SW3 button         PTA4   Also the Blinky button (the NMI pin, remuxed to GPIO)
+  CAN0               PTB18 TX, PTB19 RX (ALT2; external CAN transceiver required)
   OpenSDA (UART0)    PTB16 RX, PTB17 TX, 115200 8N1, log output
   Ethernet           KSZ8081RNB PHY, RMII, 50 MHz from the PHY on EXTAL0
 
@@ -35,6 +36,12 @@
 */
 void
 board_init(void);
+
+/*!
+  Configure the CAN0 pins on the FRDM-K64F headers.
+*/
+void
+board_can_init(void);
 
 void
 board_led_stat1(bool on); // The Blinky LED (red)

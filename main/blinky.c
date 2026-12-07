@@ -18,6 +18,7 @@
 #include <string.h>
 
 #include "board.h"
+#include "can_transport.h"
 
 #include "vscp-compiler.h"
 #include "vscp-projdefs.h"
@@ -57,6 +58,8 @@ static blinky_regs_t s_regs;
 
 static vscp_fifo_t s_queue; // Events from the transports
 static vscp_frmw2_firmware_context_t s_fw;
+static vscp_frmw2_firmware_context_t s_can_fw;
+static bool s_can_fw_ready;
 
 static uint8_t s_status;     // Status register (LED and button bits)
 static int s_blinking;       // The LED blinks
@@ -180,6 +183,11 @@ regs_to_context(void)
   s_fw.subzone  = s_regs.subzone;
   s_fw.nickname = s_regs.nickname;
   memcpy(s_fw.userId, s_regs.user_id, sizeof(s_fw.userId));
+
+  s_can_fw.zone     = s_regs.zone;
+  s_can_fw.subzone  = s_regs.subzone;
+  s_can_fw.nickname = s_regs.nickname;
+  memcpy(s_can_fw.userId, s_regs.user_id, sizeof(s_can_fw.userId));
 }
 
 // ****************************************************************************
@@ -300,6 +308,7 @@ blinky_work(void)
   if (s_counter_wrapped) {
     s_counter_wrapped = 0;
     s_fw.alarm_status |= BLINKY_ALARM_COUNTER_LIMIT;
+    s_can_fw.alarm_status |= BLINKY_ALARM_COUNTER_LIMIT;
   }
 
   // * * * Save changed registers * * *
@@ -347,9 +356,27 @@ cb_send_event(vscp_frmw2_firmware_context_t *pctx, vscp_event_t *pev)
   if (NULL == pev) {
     return VSCP_ERROR_INVALID_POINTER;
   }
-  link_server_send_event(pev);
-  udp_transport_send_event(pev);
-  mqtt_transport_send_event(pev);
+
+  vscp_event_t network_event;
+  const vscp_event_t *event_for_network = pev;
+  if (VSCP_LEVEL1 == pctx->level) {
+    network_event = *pev;
+    memcpy(network_event.GUID, s_fw.guid, sizeof(network_event.GUID));
+    event_for_network = &network_event;
+  }
+  link_server_send_event(event_for_network);
+  udp_transport_send_event(event_for_network);
+  mqtt_transport_send_event(event_for_network);
+
+  if (s_can_fw_ready && ((VSCP_LEVEL1 == pctx->level) || (FRMW2_STATE_ACTIVE == s_can_fw.state))) {
+    uint8_t nickname = (uint8_t) ((VSCP_LEVEL1 == pctx->level) ? pctx->nickname : s_can_fw.nickname);
+    if ((pev->vscp_class < 512u) && (pev->sizeData <= 8u)) {
+      int rv = can_transport_send_event(pev, nickname);
+      if ((VSCP_ERROR_SUCCESS != rv) && (VSCP_ERROR_FIFO_FULL != rv)) {
+        printf("CAN4VSCP: send failed (%d)\n", rv);
+      }
+    }
+  }
   return VSCP_ERROR_SUCCESS;
 }
 
@@ -506,10 +533,12 @@ cb_write_reg(vscp_frmw2_firmware_context_t *pctx, uint16_t page, uint32_t reg, u
 
   switch (reg) {
     case BLINKY_REG_ZONE:
-      s_regs.zone = pctx->zone = val; // The firmware uses its copy for the decision matrix
+      s_regs.zone = val;
+      s_fw.zone = s_can_fw.zone = val; // Both firmware contexts share the application registers
       break;
     case BLINKY_REG_SUBZONE:
-      s_regs.subzone = pctx->subzone = val;
+      s_regs.subzone = val;
+      s_fw.subzone = s_can_fw.subzone = val;
       break;
     case BLINKY_REG_STATUS:
       // Bit 1 turns the LED on/off (when the LED is enabled); the button bit is read only
@@ -570,10 +599,13 @@ cb_stdreg_change(vscp_frmw2_firmware_context_t *pctx, uint32_t stdreg)
 {
   if (VSCP_STD_REGISTER_USER_ID == stdreg) {
     memcpy(s_regs.user_id, pctx->userId, sizeof(s_regs.user_id));
+    memcpy(s_fw.userId, pctx->userId, sizeof(s_fw.userId));
+    memcpy(s_can_fw.userId, pctx->userId, sizeof(s_can_fw.userId));
     regs_changed();
   }
   else if ((VSCP_STD_REGISTER_NICKNAME_ID_LSB == stdreg) || (VSCP_STD_REGISTER_NICKNAME_ID_MSB == stdreg)) {
     s_regs.nickname = pctx->nickname;
+    s_fw.nickname = s_can_fw.nickname = pctx->nickname;
     regs_changed();
   }
   return VSCP_ERROR_SUCCESS;
@@ -642,6 +674,17 @@ vscp_core_work(void)
     vscp_frmw2_work(&s_fw, NULL); // Heartbeat and capabilities
   }
 
+  if (s_can_fw_ready) {
+    vscp_event_t can_event;
+    uint8_t can_data[8];
+    if (can_transport_receive(&can_event, can_data)) {
+      vscp_frmw2_work(&s_can_fw, &can_event);
+    }
+    else {
+      vscp_frmw2_work(&s_can_fw, NULL);
+    }
+  }
+
   blinky_work();
 
   if (s_restart_requested) {
@@ -660,6 +703,7 @@ vscp_core_work(void)
 void
 vscp_core_init(const uint8_t *guid)
 {
+  s_can_fw_ready = false;
   regs_load();
 
   // LED and button are set up in board_init()
@@ -701,5 +745,20 @@ vscp_core_init(const uint8_t *guid)
   vscp_fifo_init(&s_queue, CORE_QUEUE_SIZE);
   if (VSCP_ERROR_SUCCESS != vscp_frmw2_init(&s_fw)) {
     printf("Failed to start the VSCP firmware\n");
+  }
+
+  if (can_transport_is_ready()) {
+    s_can_fw       = s_fw;
+    s_can_fw.level = VSCP_LEVEL1;
+    s_can_fw.state = FRMW2_STATE_NONE;
+    s_can_fw.interval_caps = 0;
+    s_can_fw_ready = true;
+    if (VSCP_ERROR_SUCCESS != vscp_frmw2_init(&s_can_fw)) {
+      s_can_fw_ready = false;
+      printf("CAN4VSCP: failed to start the Level I node\n");
+    }
+    else {
+      printf("CAN4VSCP: Level I node, nickname %u\n", s_can_fw.nickname);
+    }
   }
 }

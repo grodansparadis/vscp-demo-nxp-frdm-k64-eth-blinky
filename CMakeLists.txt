@@ -75,6 +75,7 @@ set(SDK_SRC
     ${SDK}/drivers/common/fsl_common.c
     ${SDK}/drivers/common/fsl_common_arm.c
     ${SDK}/drivers/gpio/fsl_gpio.c
+    ${SDK}/drivers/flexcan/fsl_flexcan.c
     ${SDK}/drivers/smc/fsl_smc.c
     ${SDK}/drivers/enet/fsl_enet.c
     ${SDK}/drivers/flash/fsl_ftfx_controller.c
@@ -96,6 +97,7 @@ add_executable(vscp-blinky
   main/ethernetif.c
   main/storage.c
   main/blinky.c
+  main/can_transport.c
   main/link_server.c
   main/udp_transport.c
   main/mqtt_transport.c
@@ -117,6 +119,7 @@ target_include_directories(vscp-blinky PRIVATE
   ${SDK}/drivers/common
   ${SDK}/drivers/port
   ${SDK}/drivers/gpio
+  ${SDK}/drivers/flexcan
   ${SDK}/drivers/smc
   ${SDK}/drivers/enet
   ${SDK}/drivers/flash

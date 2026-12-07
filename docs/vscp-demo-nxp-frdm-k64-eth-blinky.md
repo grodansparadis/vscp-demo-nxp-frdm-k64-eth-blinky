@@ -2,15 +2,17 @@
 
 Last updated: 2026-12-07
 
-This project is a VSCP Level II Blinky node for the NXP FRDM-K64F
-(MK64FN1M0VLL12) with Ethernet. It demonstrates a VSCP node with a button,
-LED, millisecond counter, decision matrix, persistent registers, and Ethernet
-transports. It uses the VSCP Level II firmware and the Blinky
+This project is a VSCP Blinky node for the NXP FRDM-K64F (MK64FN1M0VLL12)
+with Ethernet. It runs as a Level II node over Ethernet and can optionally
+enable a Level I CAN4VSCP node. Both share the Blinky application, registers,
+and decision matrix. The project demonstrates a button, LED, millisecond
+counter, persistent registers, and multiple transports. It uses the VSCP
+firmware and the Blinky
 [Module Description File (MDF)](https://eurosource.se/blinky0.json).
 
 - [Hardware](#hardware)
 - [Firmware overview](#firmware-overview)
-- [Network transports](#network-transports)
+- [Transports](#transports)
 - [Blinky behavior](#blinky-behavior)
 - [Registers](#registers)
 - [Build and flash](#build-and-flash)
@@ -29,6 +31,7 @@ firmware configures the MK64F for a 120 MHz system clock.
 | Network LED | Green RGB LED, PTE26 | Blinks without an IP address; stays on when the address is set |
 | Button | SW2, PTC6 | Active low |
 | Button | SW3, PTA4 | Active low; PTA4 is the NMI pin out of reset and is remuxed to GPIO during initialization |
+| CAN0 | PTB18 TX, PTB19 RX (ALT2) | External CAN transceiver required |
 | Log | UART0, PTB16/PTB17 | OpenSDA serial port, 115200 baud, 8N1 |
 | Persistent registers | Program flash, `0x000FF000` | Last 4 KB sector |
 
@@ -38,7 +41,8 @@ samples. SW3 is remuxed from its reset NMI function to GPIO during board
 initialization.
 
 The board-level LED and button functionality is available without an Ethernet
-link. Network transports start after the node obtains an IP address.
+link. IP transports start after the node obtains an IP address; CAN4VSCP is
+independent of the Ethernet link.
 
 ## Firmware overview
 
@@ -49,11 +53,15 @@ The firmware runs without an RTOS:
    address.
 3. The main loop processes Ethernet input and lwIP timers, runs active
    transports, and calls the VSCP core.
-4. The VSCP core handles incoming events, register operations, heartbeat and
-   capabilities work, the decision matrix, and Blinky behavior.
+4. The Level II context handles Ethernet events; the optional Level I context
+   handles CAN4VSCP events. Both contexts share the application registers and
+   decision matrix.
+5. The VSCP core handles register operations, heartbeat and capabilities
+   work, the decision matrix, and Blinky behavior.
 
-Events received from a transport are queued and processed by the VSCP core.
-Events produced by the node are sent to each enabled transport.
+Ethernet transport events are queued for the Level II context. CAN frames are
+polled and processed by the Level I context. Events produced by the node are
+sent to each enabled transport.
 
 The MAC address is derived from the MCU unique ID and is locally administered
 (`02:xx:xx:xx:xx:xx`). The node GUID is formed from the fixed prefix
@@ -64,7 +72,7 @@ until one second after the last register change, so a group of writes does not
 cause repeated flash erases. The stored data includes a version and checksum;
 invalid or absent data is replaced by the defaults.
 
-## Network transports
+## Transports
 
 Transports can be enabled independently in
 [`main/vscp-projdefs.h`](../main/vscp-projdefs.h). Enabled transports operate
@@ -76,6 +84,7 @@ at the same time.
 | VSCP frames over UDP | Port `33333`, broadcast destination `255.255.255.255` | `BLINKY_ENABLE_UDP` |
 | VSCP multicast | Group `224.0.23.158`, port `44444` | `BLINKY_ENABLE_MULTICAST` |
 | VSCP JSON over MQTT | Disabled; broker `192.168.1.9:1883` when enabled | `BLINKY_ENABLE_MQTT` |
+| CAN4VSCP (Level I) | Disabled; CAN0 at `125 kbit/s` when enabled | `BLINKY_ENABLE_CAN` |
 
 The default link-protocol credentials are public project defaults. Set
 credentials appropriate to your network before connecting the node to an
@@ -85,6 +94,15 @@ When MQTT is enabled, events are published on
 `vscp/{guid}/{class}/{type}` and received on `vscp/{guid}/in` by default.
 MQTT broker, port, credentials, and topics can be changed through the
 `BLINKY_MQTT_*` settings.
+
+CAN4VSCP uses extended 29-bit CAN identifiers and carries Level I events
+(classes 0-511, up to 8 data bytes). Level II-only events and larger payloads
+are not sent on CAN. The FRDM-K64F has no onboard CAN transceiver: connect a
+3.3 V-compatible external transceiver with CAN0_TX (PTB18) to TXD and RXD to
+CAN0_RX (PTB19). Connect its CANH/CANL to the bus and share ground. Terminate
+the bus at both ends with 120 ohms. The default nickname is `0x10`; configure
+a unique nickname for each node on a shared CAN bus, or set the nickname
+unassigned to use nickname discovery.
 
 ## Blinky behavior
 
@@ -137,7 +155,7 @@ cmake --build build --parallel 4
 The build produces `build/vscp-blinky.elf`, `build/vscp-blinky.bin`, and
 `build/vscp-blinky.hex`. Dependencies including lwIP, CMSIS, cJSON, and
 vscp-firmware are fetched at configure time. The NXP MCUXpresso SDK files for
-MK64F12 are vendored under `sdk/`.
+MK64F12, including the FlexCAN driver, are vendored under `sdk/`.
 
 The `.bin` can be copied to the FRDM-K64F's OpenSDA mass-storage drive:
 
@@ -163,6 +181,7 @@ without editing that file, copy
 set(BLINKY_DEFINES
     "BLINKY_ENABLE_MQTT=1"
     "BLINKY_MQTT_BROKER=\"192.168.1.9\""
+    "BLINKY_ENABLE_CAN=1"
     "BLINKY_IP=\"192.168.1.70\""
     "BLINKY_GATEWAY=\"192.168.1.1\""
     CACHE STRING "" FORCE)

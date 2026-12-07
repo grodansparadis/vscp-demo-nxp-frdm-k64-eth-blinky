@@ -20,6 +20,7 @@ The transports are selected in [main/vscp-projdefs.h](main/vscp-projdefs.h) and 
 | UDP | `BLINKY_ENABLE_UDP` | On. Port 33333, events sent to 255.255.255.255 (broadcast) | [VSCP frames](https://grodansparadis.github.io/vscp-doc-spec/#/./vscp_over_udp), one per datagram, not encrypted |
 | Multicast | `BLINKY_ENABLE_MULTICAST` | On. Group 224.0.23.158, port 44444 | [VSCP frames](https://grodansparadis.github.io/vscp-doc-spec/#/./vscp_multicast) on the VSCP multicast group |
 | MQTT | `BLINKY_ENABLE_MQTT` | Off; set the broker | [VSCP JSON events](https://grodansparadis.github.io/vscp-doc-spec/#/./vscp_over_mqtt), published on `vscp/{guid}/{class}/{type}`, received on `vscp/{guid}/in` |
+| CAN4VSCP | `BLINKY_ENABLE_CAN` | Off; external CAN transceiver required | VSCP Level I events over extended CAN frames at 125 kbit/s |
 
 Events received over any of them are handled by the node (register read/write
 and the other protocol events) and run through the decision matrix. Events
@@ -34,6 +35,7 @@ from the node are sent over all of them.
 | LED | Red (RGB LED), PTB22 | The Blinky LED |
 | LED | Green (RGB LED), PTE26 | Network: blinks without an IP address, on with one |
 | Button | SW2, PTC6 and SW3, PTA4 | The Blinky button (pressed = low). PTA4 is the NMI pin out of reset; it is remuxed to GPIO at start |
+| CAN | CAN0, PTB18 TX and PTB19 RX | ALT2; connect through an external CAN transceiver |
 | Registers | Program flash | Saved in the last 4 KB sector (0x000FF000) |
 | Log | OpenSDA serial port (UART0, PTB16/PTB17) | 115200 8N1 |
 | Debug | OpenSDA (DAPLink): mass storage, CMSIS-DAP and serial over one USB cable | |
@@ -41,6 +43,9 @@ from the node are sent over all of them.
 The node also works without an Ethernet link (LED, button, counter, saved
 registers). The Ethernet MAC is set up at start without waiting for a link;
 when the link comes up, auto-negotiation is done and the network is started.
+CAN4VSCP is independent of Ethernet and can be enabled when an external
+transceiver is connected. The FRDM-K64F does not include a CAN transceiver;
+do not connect the MCU pins directly to CANH/CANL.
 
 The MAC address is made from the unique id of the chip (a locally
 administered address, 02:xx:xx:xx:xx:xx) and the GUID of the node from the
@@ -105,8 +110,13 @@ also be set without editing the file, with `-DBLINKY_DEFINES="..."` or in
 [blinky_local.cmake.example](blinky_local.cmake.example)):
 
 ```bash
-cmake -B build "-DBLINKY_DEFINES=BLINKY_ENABLE_MQTT=1;BLINKY_MQTT_BROKER=\"192.168.1.9\""
+cmake -B build "-DBLINKY_DEFINES=BLINKY_ENABLE_MQTT=1;BLINKY_MQTT_BROKER=\"192.168.1.9\";BLINKY_ENABLE_CAN=1"
 ```
+
+CAN4VSCP uses CAN0 at 125 kbit/s on PTB18/PTB19. Use a CAN transceiver and
+terminate the bus with 120 ohms at each end. CAN4VSCP carries Level I events
+only (classes 0-511, up to 8 data bytes); Level II-only events are not sent on
+CAN.
 
 A static address instead of DHCP:
 

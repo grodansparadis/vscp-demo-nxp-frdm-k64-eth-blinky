@@ -2,8 +2,9 @@
 
 Last updated: 2026-12-07
 
-Documentation for the VSCP Blinky demo on the NXP FRDM-K64F with Ethernet.
-The source is written as Markdown for the VSCP Docsify documentation workflow.
+Documentation for the VSCP Blinky demo on the NXP FRDM-K64F with Ethernet and
+optional CAN4VSCP. The source is written as Markdown for the VSCP Docsify
+documentation workflow.
 
 ## Where to start
 

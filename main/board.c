@@ -155,6 +155,14 @@ board_init(void)
   GPIO_PinInit(BUTTON_SW3_GPIO, BUTTON_SW3_PIN, &input);
 }
 
+void
+board_can_init(void)
+{
+  // CAN0 on the FRDM-K64F headers: PTB18 (TX) and PTB19 (RX), ALT2.
+  PORT_SetPinMux(PORTB, 18u, kPORT_MuxAlt2);
+  PORT_SetPinMux(PORTB, 19u, kPORT_MuxAlt2);
+}
+
 static void
 led(GPIO_Type *gpio, uint32_t pin, bool on)
 {

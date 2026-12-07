@@ -33,6 +33,9 @@
 #ifndef BLINKY_ENABLE_MQTT
 #define BLINKY_ENABLE_MQTT 0 // VSCP JSON events over MQTT (set the broker below)
 #endif
+#ifndef BLINKY_ENABLE_CAN
+#define BLINKY_ENABLE_CAN 0 // CAN4VSCP Level I (requires an external CAN transceiver)
+#endif
 
 // ---------------------------------------------------------------------------
 //                                 Network
