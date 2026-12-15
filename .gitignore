@@ -10,3 +10,6 @@ __pycache__/
 
 #Ignore vscode AI rules
 .github/instructions/codacy.instructions.md
+
+# PDF manual made locally (docs tools/make-pdf.mjs)
+/docs/vscp-demo-nxp-frdm-k64-eth-blinky.pdf

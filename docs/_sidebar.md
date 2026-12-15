@@ -1,3 +1,5 @@
 * [Introduction](./README.md)
 * [VSCP Blinky for NXP FRDM-K64F](./vscp-demo-nxp-frdm-k64-eth-blinky.md)
 * [VSCP documentation](https://docs.vscp.org)
+* [Whole manual (print)](print.md)
+* [Manual as PDF](https://github.com/grodansparadis/vscp-demo-nxp-frdm-k64-eth-blinky/releases/download/docs-latest/vscp-demo-nxp-frdm-k64-eth-blinky.pdf)

@@ -168,3 +168,10 @@ Other Blinky implementations are listed on the
 
 ---
 The VSCP Project ([https://www.vscp.org](https://www.vscp.org)) - Copyright © 2000-2026 Åke Hedman and contributors, [the VSCP Project](https://www.vscp.org)
+
+## Manual as PDF
+
+The whole manual is available as a PDF:
+[vscp-demo-nxp-frdm-k64-eth-blinky.pdf](https://github.com/grodansparadis/vscp-demo-nxp-frdm-k64-eth-blinky/releases/download/docs-latest/vscp-demo-nxp-frdm-k64-eth-blinky.pdf) (latest, made from the docs on master).
+Every release includes the PDF manual of its own version, made by the
+**PDF manual** workflow; see [docs/tools/README.md](docs/tools/README.md).
